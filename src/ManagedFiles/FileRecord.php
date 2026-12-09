@@ -188,7 +188,7 @@ final readonly class FileRecord
             $this->size,
             $this->mimeType,
             $this->checksum,
-            Visibility::Private,
+            Visibility::PRIVATE,
             $this->createdAt,
             $this->reference,
             $this->referenceId,

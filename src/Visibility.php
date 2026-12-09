@@ -15,8 +15,8 @@ use PHPdot\Filesystem\Exception\InvalidVisibilityProvided;
 
 enum Visibility: string
 {
-    case Public = 'public';
-    case Private = 'private';
+    case PUBLIC = 'public';
+    case PRIVATE = 'private';
 
     /**
      * Parse a raw string into a Visibility, throwing a domain exception on a
@@ -38,6 +38,6 @@ enum Visibility: string
      */
     public function isPublic(): bool
     {
-        return $this === self::Public;
+        return $this === self::PUBLIC;
     }
 }

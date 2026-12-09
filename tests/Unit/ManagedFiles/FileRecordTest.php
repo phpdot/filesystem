@@ -35,21 +35,21 @@ final class FileRecordTest extends TestCase
 
     public function testQuarantinedRemembersOriginsAndRestoredReverses(): void
     {
-        $original = $this->record(visibility: Visibility::Public);
+        $original = $this->record(visibility: Visibility::PUBLIC);
         $deletedAt = new DateTimeImmutable('now', new DateTimeZone('UTC'));
 
         $quarantined = $original->quarantined('.quarantine/zzz', $deletedAt);
         self::assertTrue($quarantined->isDeleted);
         self::assertSame('.quarantine/zzz', $quarantined->path);
-        self::assertSame(Visibility::Private, $quarantined->visibility);
-        self::assertSame(Visibility::Public, $quarantined->originalVisibility);
+        self::assertSame(Visibility::PRIVATE, $quarantined->visibility);
+        self::assertSame(Visibility::PUBLIC, $quarantined->originalVisibility);
         self::assertSame($original->path, $quarantined->originalPath);
         self::assertSame($deletedAt, $quarantined->deletedAt);
 
         $restored = $quarantined->restored();
         self::assertFalse($restored->isDeleted);
         self::assertSame($original->path, $restored->path);
-        self::assertSame(Visibility::Public, $restored->visibility);
+        self::assertSame(Visibility::PUBLIC, $restored->visibility);
         self::assertNull($restored->originalVisibility);
         self::assertNull($restored->originalPath);
         self::assertNull($restored->deletedAt);
@@ -64,7 +64,7 @@ final class FileRecordTest extends TestCase
         self::assertFalse($this->record()->isExpired($now), 'A record with no expiry is never expired.');
     }
 
-    private function record(Visibility $visibility = Visibility::Private): FileRecord
+    private function record(Visibility $visibility = Visibility::PRIVATE): FileRecord
     {
         return new FileRecord(
             id: 'id',

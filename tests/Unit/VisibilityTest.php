@@ -12,8 +12,8 @@ final class VisibilityTest extends TestCase
 {
     public function testParseValid(): void
     {
-        self::assertSame(Visibility::Public, Visibility::parse('public'));
-        self::assertSame(Visibility::Private, Visibility::parse('private'));
+        self::assertSame(Visibility::PUBLIC, Visibility::parse('public'));
+        self::assertSame(Visibility::PRIVATE, Visibility::parse('private'));
     }
 
     public function testParseInvalidThrows(): void
@@ -25,13 +25,13 @@ final class VisibilityTest extends TestCase
 
     public function testIsPublic(): void
     {
-        self::assertTrue(Visibility::Public->isPublic());
-        self::assertFalse(Visibility::Private->isPublic());
+        self::assertTrue(Visibility::PUBLIC->isPublic());
+        self::assertFalse(Visibility::PRIVATE->isPublic());
     }
 
     public function testValueRoundTrip(): void
     {
-        self::assertSame('public', Visibility::Public->value);
-        self::assertSame('private', Visibility::Private->value);
+        self::assertSame('public', Visibility::PUBLIC->value);
+        self::assertSame('private', Visibility::PRIVATE->value);
     }
 }

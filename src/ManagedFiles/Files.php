@@ -118,7 +118,7 @@ final class Files
 
         $this->filesystem->move($record->path, $quarantineKey);
         $deleted = $this->repository->save($record->quarantined($quarantineKey, $this->now()));
-        $this->filesystem->setVisibility($quarantineKey, Visibility::Private);
+        $this->filesystem->setVisibility($quarantineKey, Visibility::PRIVATE);
 
         $this->events?->dispatch(new FileDeleted($deleted));
 

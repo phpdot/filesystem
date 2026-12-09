@@ -58,7 +58,7 @@ final class FilesTest extends TestCase
     public function testDeleteQuarantinesBytesAndInvalidatesOldPath(): void
     {
         [$files, $fs] = $this->files();
-        $record = $files->store('secret', new FileContext(originalName: 'secret.txt', visibility: Visibility::Public));
+        $record = $files->store('secret', new FileContext(originalName: 'secret.txt', visibility: Visibility::PUBLIC));
         $originalPath = $record->path;
 
         $deleted = $files->delete($record->id);
@@ -67,14 +67,14 @@ final class FilesTest extends TestCase
         self::assertFalse($fs->fileExists($originalPath), 'The original (possibly public) key must no longer resolve.');
         self::assertTrue($fs->fileExists($deleted->path));
         self::assertStringStartsWith('.quarantine/', $deleted->path);
-        self::assertSame(Visibility::Private, $fs->visibility($deleted->path));
-        self::assertSame(Visibility::Public, $deleted->originalVisibility);
+        self::assertSame(Visibility::PRIVATE, $fs->visibility($deleted->path));
+        self::assertSame(Visibility::PUBLIC, $deleted->originalVisibility);
     }
 
     public function testRestoreReversesQuarantine(): void
     {
         [$files, $fs] = $this->files();
-        $record = $files->store('data', new FileContext(originalName: 'doc.txt', visibility: Visibility::Public));
+        $record = $files->store('data', new FileContext(originalName: 'doc.txt', visibility: Visibility::PUBLIC));
         $originalPath = $record->path;
 
         $files->delete($record->id);
@@ -82,7 +82,7 @@ final class FilesTest extends TestCase
 
         self::assertFalse($restored->isDeleted);
         self::assertSame($originalPath, $restored->path);
-        self::assertSame(Visibility::Public, $restored->visibility);
+        self::assertSame(Visibility::PUBLIC, $restored->visibility);
         self::assertTrue($fs->fileExists($originalPath));
         self::assertSame('data', $fs->read($originalPath));
     }

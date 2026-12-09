@@ -42,7 +42,7 @@ final class PortableVisibility
      */
     public function forFile(string $visibility): int
     {
-        return Visibility::parse($visibility) === Visibility::Public ? $this->filePublic : $this->filePrivate;
+        return Visibility::parse($visibility) === Visibility::PUBLIC ? $this->filePublic : $this->filePrivate;
     }
 
     /**
@@ -54,7 +54,7 @@ final class PortableVisibility
      */
     public function forDirectory(string $visibility): int
     {
-        return Visibility::parse($visibility) === Visibility::Public ? $this->directoryPublic : $this->directoryPrivate;
+        return Visibility::parse($visibility) === Visibility::PUBLIC ? $this->directoryPublic : $this->directoryPrivate;
     }
 
     /**
@@ -66,7 +66,7 @@ final class PortableVisibility
      */
     public function inverseForFile(int $permissions): string
     {
-        return ($permissions & 0o044) !== 0 ? Visibility::Public->value : Visibility::Private->value;
+        return ($permissions & 0o044) !== 0 ? Visibility::PUBLIC->value : Visibility::PRIVATE->value;
     }
 
     /**
@@ -78,6 +78,6 @@ final class PortableVisibility
      */
     public function inverseForDirectory(int $permissions): string
     {
-        return ($permissions & 0o044) !== 0 ? Visibility::Public->value : Visibility::Private->value;
+        return ($permissions & 0o044) !== 0 ? Visibility::PUBLIC->value : Visibility::PRIVATE->value;
     }
 }

@@ -46,7 +46,7 @@ final class LocalFileRepositoryTest extends TestCase
         self::assertSame(123, $found->size);
         self::assertSame('text/plain', $found->mimeType);
         self::assertSame('deadbeef', $found->checksum);
-        self::assertSame(Visibility::Public, $found->visibility);
+        self::assertSame(Visibility::PUBLIC, $found->visibility);
         self::assertSame(['a', 'b'], $found->tags);
         self::assertSame('post', $found->reference);
         self::assertSame('7', $found->referenceId);
@@ -88,7 +88,7 @@ final class LocalFileRepositoryTest extends TestCase
 
     public function testQuarantineFieldsSurviveRoundTrip(): void
     {
-        $record = $this->record('q', visibility: Visibility::Public);
+        $record = $this->record('q', visibility: Visibility::PUBLIC);
         $quarantined = $record->quarantined('.quarantine/abc123', new DateTimeImmutable('now', new DateTimeZone('UTC')));
         $this->repo->save($quarantined);
 
@@ -96,8 +96,8 @@ final class LocalFileRepositoryTest extends TestCase
 
         self::assertNotNull($found);
         self::assertSame('.quarantine/abc123', $found->path);
-        self::assertSame(Visibility::Private, $found->visibility);
-        self::assertSame(Visibility::Public, $found->originalVisibility);
+        self::assertSame(Visibility::PRIVATE, $found->visibility);
+        self::assertSame(Visibility::PUBLIC, $found->originalVisibility);
         self::assertSame('2024/01/01/q.txt', $found->originalPath);
         self::assertTrue($found->isDeleted);
     }
@@ -105,7 +105,7 @@ final class LocalFileRepositoryTest extends TestCase
     /**
      * @param list<string> $tags
      */
-    private function record(string $id, null|string $reference = 'post', array $tags = [], Visibility $visibility = Visibility::Public): FileRecord
+    private function record(string $id, null|string $reference = 'post', array $tags = [], Visibility $visibility = Visibility::PUBLIC): FileRecord
     {
         return new FileRecord(
             id: $id,
