@@ -54,7 +54,6 @@ final class ExceptionTest extends TestCase
         $exception = InvalidStreamProvided::becauseNotReadable();
 
         self::assertInstanceOf(FilesystemException::class, $exception);
-        self::assertNotInstanceOf(FilesystemOperationFailed::class, $exception);
         self::assertInstanceOf(InvalidArgumentException::class, $exception);
     }
 

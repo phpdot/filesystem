@@ -142,7 +142,7 @@ final class S3ClientTest extends TestCase
         self::assertSame('a/b.txt', $grant->key);
         self::assertSame([], $grant->headers, 'no digest, no content type — nothing to send verbatim');
 
-        parse_str(parse_url($grant->url, PHP_URL_QUERY), $params);
+        parse_str(self::query($grant->url), $params);
         self::assertSame('host', $params['X-Amz-SignedHeaders']);
         self::assertSame('600', $params['X-Amz-Expires']);
         self::assertArrayHasKey('X-Amz-Signature', $params);
@@ -155,7 +155,7 @@ final class S3ClientTest extends TestCase
 
         self::assertSame(['X-Amz-Checksum-Sha256' => $digest], $grant->headers, 'the client sends the digest verbatim; S3 verifies it against the bytes and stores it');
 
-        parse_str(parse_url($grant->url, PHP_URL_QUERY), $params);
+        parse_str(self::query($grant->url), $params);
         self::assertSame('host;x-amz-checksum-sha256', $params['X-Amz-SignedHeaders']);
     }
 
@@ -166,7 +166,7 @@ final class S3ClientTest extends TestCase
 
         self::assertSame(['X-Amz-Checksum-Sha256' => $digest], $grant->headers);
 
-        parse_str(parse_url($grant->url, PHP_URL_QUERY), $params);
+        parse_str(self::query($grant->url), $params);
         self::assertSame('host;x-amz-checksum-sha256', $params['X-Amz-SignedHeaders']);
     }
 
@@ -176,7 +176,7 @@ final class S3ClientTest extends TestCase
 
         self::assertSame(['Content-Type' => 'image/png'], $grant->headers, 'the grant names what the client must send verbatim');
 
-        parse_str(parse_url($grant->url, PHP_URL_QUERY), $params);
+        parse_str(self::query($grant->url), $params);
         self::assertSame('content-type;host', $params['X-Amz-SignedHeaders'], 'signed headers sort alphabetically');
     }
 
@@ -361,7 +361,7 @@ final class S3ClientTest extends TestCase
         self::assertSame(2, $grant->partNumber);
         self::assertSame('upload-xyz', $grant->uploadId);
 
-        $query = parse_url($grant->url, PHP_URL_QUERY);
+        $query = self::query($grant->url);
         self::assertStringContainsString('partNumber=2', $query);
         self::assertStringContainsString('uploadId=upload-xyz', $query);
 
@@ -389,7 +389,7 @@ final class S3ClientTest extends TestCase
 
         self::assertSame(['Content-Type' => 'video/mp4'], $grant->headers);
 
-        parse_str(parse_url($grant->url, PHP_URL_QUERY), $params);
+        parse_str(self::query($grant->url), $params);
         self::assertSame('content-type;host', $params['X-Amz-SignedHeaders']);
     }
 
@@ -397,6 +397,10 @@ final class S3ClientTest extends TestCase
     {
         $grant = $this->client()->presignPartPut('a/big.bin', 'upload-xyz', 3, new DateTimeImmutable('+10 minutes'));
         $shape = $grant->toArray();
+
+        if (!isset($shape['partNumber'], $shape['uploadId'])) {
+            self::fail('A part grant carries its part identity.');
+        }
 
         self::assertSame(3, $shape['partNumber']);
         self::assertSame('upload-xyz', $shape['uploadId']);
@@ -539,5 +543,13 @@ final class S3ClientTest extends TestCase
         self::assertSame('', (string) $this->client()->getObjectRange('a.bin', 100, 4));
         self::assertSame('', (string) $this->client()->getObjectRange('a.bin', 0, 0));
         self::assertCount(1, $this->http->requests);
+    }
+
+    private static function query(string $url): string
+    {
+        $query = parse_url($url, PHP_URL_QUERY);
+        self::assertIsString($query);
+
+        return $query;
     }
 }

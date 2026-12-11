@@ -176,15 +176,22 @@ final class S3AdapterTest extends AdapterTestCase
     {
         $factory = new Psr17Factory();
         $config = new S3Config(
-            bucket: getenv('PHPDOT_S3_TEST_BUCKET') ?: '',
-            region: getenv('AWS_DEFAULT_REGION') ?: 'us-east-1',
-            endpoint: getenv('PHPDOT_S3_TEST_ENDPOINT') ?: null,
+            bucket: self::env('PHPDOT_S3_TEST_BUCKET') ?? '',
+            region: self::env('AWS_DEFAULT_REGION') ?? 'us-east-1',
+            endpoint: self::env('PHPDOT_S3_TEST_ENDPOINT'),
             pathStyle: getenv('PHPDOT_S3_TEST_PATH_STYLE') === '1',
-            key: getenv('AWS_ACCESS_KEY_ID') ?: null,
-            secret: getenv('AWS_SECRET_ACCESS_KEY') ?: null,
+            key: self::env('AWS_ACCESS_KEY_ID'),
+            secret: self::env('AWS_SECRET_ACCESS_KEY'),
             prefix: $this->prefix,
         );
 
         return new S3Adapter(new S3Client(new Psr18Client(), $factory, $factory, new SignatureV4(), $config), $config);
+    }
+
+    private static function env(string $name): string|null
+    {
+        $value = getenv($name);
+
+        return $value === false || $value === '' ? null : $value;
     }
 }

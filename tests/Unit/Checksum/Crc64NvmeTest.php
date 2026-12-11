@@ -28,7 +28,7 @@ final class Crc64NvmeTest extends TestCase
     {
         $digest = Crc64Nvme::base64Digest('r2 ground truth');
         self::assertSame('F67EejBum58=', $digest);
-        self::assertSame(bin2hex((string) base64_decode($digest, true)), Crc64Nvme::hexChecksum('r2 ground truth'));
+        self::assertSame(bin2hex(base64_decode($digest, true)), Crc64Nvme::hexChecksum('r2 ground truth'));
     }
 
     #[Test]
