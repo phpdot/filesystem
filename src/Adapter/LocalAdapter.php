@@ -20,7 +20,6 @@ use FilesystemIterator;
 use Generator;
 use League\MimeTypeDetection\FinfoMimeTypeDetector;
 use League\MimeTypeDetection\MimeTypeDetector;
-use PHPdot\Container\Attribute\Binds;
 use PHPdot\Container\Attribute\Singleton;
 use PHPdot\Filesystem\Attributes\DirectoryAttributes;
 use PHPdot\Filesystem\Attributes\FileAttributes;
@@ -50,7 +49,6 @@ use RecursiveIteratorIterator;
 use SplFileInfo;
 
 #[Singleton]
-#[Binds(AdapterInterface::class)]
 final class LocalAdapter implements AdapterInterface, ChecksumProvider, MultipartCapable, PublicUrlGenerator, RangeReader
 {
     private const WRITE_BUFFER = 1048576;

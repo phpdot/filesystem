@@ -7,8 +7,6 @@ namespace PHPdot\Filesystem\Tests\Unit;
 use PHPdot\Container\Attribute\Binds;
 use PHPdot\Container\Attribute\Config as ConfigSection;
 use PHPdot\Container\Attribute\Singleton;
-use PHPdot\Filesystem\Adapter\LocalAdapter;
-use PHPdot\Filesystem\Contract\AdapterInterface;
 use PHPdot\Filesystem\Contract\FilesystemInterface;
 use PHPdot\Filesystem\Contract\PathNormalizer;
 use PHPdot\Filesystem\Contract\SessionStoreInterface;
@@ -54,7 +52,6 @@ final class AttributesTest extends TestCase
      */
     public static function bindingProvider(): iterable
     {
-        yield 'local adapter' => [LocalAdapter::class, AdapterInterface::class];
         yield 'operator' => [Filesystem::class, FilesystemInterface::class];
         yield 'path normalizer' => [WhitespacePathNormalizer::class, PathNormalizer::class];
         yield 'upload manager' => [UploadManager::class, UploadManagerInterface::class];

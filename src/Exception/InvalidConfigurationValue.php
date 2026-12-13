@@ -34,6 +34,18 @@ final class InvalidConfigurationValue extends InvalidArgumentException implement
     }
 
     /**
+     * A config/filesystem.php choice the package cannot honour, with what to do instead.
+     *
+     * @param string $reason
+     *
+     * @return self
+     */
+    public static function because(string $reason): self
+    {
+        return new self("config/filesystem.php: {$reason}");
+    }
+
+    /**
      * Checksum algorithm.
      *
      * @param string $algorithm

@@ -18,7 +18,7 @@ namespace PHPdot\Filesystem\ManagedFiles;
 use DateInterval;
 use DateTimeImmutable;
 use DateTimeZone;
-use PHPdot\Container\Attribute\Singleton;
+use PHPdot\Container\Attribute\Scoped;
 use PHPdot\Filesystem\Config;
 use PHPdot\Filesystem\Contract\FileRepositoryInterface;
 use PHPdot\Filesystem\Contract\FilesystemInterface;
@@ -36,7 +36,7 @@ use Psr\Http\Message\StreamFactoryInterface;
 use Psr\Http\Message\StreamInterface;
 use Psr\Http\Message\UploadedFileInterface;
 
-#[Singleton]
+#[Scoped]
 final class Files
 {
     /**

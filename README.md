@@ -42,6 +42,29 @@ composer require phpdot/filesystem
 
 ## Usage
 
+### Choosing the backend
+
+In a phpdot application the package's provider (`FilesystemDefinitions`) binds the adapter and the file ledger by
+name from `config/filesystem.php`:
+
+```php
+return [
+    'driver' => 's3',            // local (default) | s3 | memory
+    's3' => [                    // the s3 driver's block; needs phpdot/http-client
+        'bucket' => 'files',
+        'region' => 'auto',
+        'endpoint' => env('S3_ENDPOINT'),
+        'key' => env('S3_KEY'),
+        'secret' => env('S3_SECRET'),
+    ],
+    'ledger' => 'local',         // local (default) | null
+];
+```
+
+The ledger the package ships keeps records as files (`local`) or nowhere (`null`). A project whose files live in
+its own tables binds `FileRepositoryInterface` itself; `Files` is scoped, so that repository may hold a pooled
+connection. An unknown driver or ledger, or s3 without its block or its client, stops the boot.
+
 ### Presigned direct uploads (S3 / R2 / MinIO)
 
 Let the client PUT straight to the bucket — PHP only mints the grant:

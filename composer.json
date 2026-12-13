@@ -24,6 +24,7 @@
         "ext-hash": "*",
         "league/mime-type-detection": "^1.16",
         "phpdot/console": "^0.7",
+        "phpdot/contracts": "^0.7",
         "psr/event-dispatcher": "^1.0",
         "psr/http-client": "^1.0",
         "psr/http-factory": "^1.0",
@@ -34,14 +35,18 @@
     "require-dev": {
         "friendsofphp/php-cs-fixer": "^3.94",
         "nyholm/psr7": "^1.8",
+        "phpdot/config": "^0.7",
         "phpdot/container": "^0.7",
+        "phpdot/http-client": "^0.7",
+        "phpdot/package": "^0.7",
         "phpstan/phpstan": "^2.0",
         "phpstan/phpstan-strict-rules": "^2.0",
         "phpunit/phpunit": "^13.0",
         "symfony/http-client": "^8.0"
     },
     "suggest": {
-        "phpdot/container": "Autowires the container-attribute services and #[Config] DTOs declared in src (the attributes stay inert until reflected, so standalone consumers don't need it installed)."
+        "phpdot/container": "Autowires the container-attribute services and #[Config] DTOs declared in src (the attributes stay inert until reflected, so standalone consumers don't need it installed).",
+        "phpdot/http-client": "The HTTP client the s3 driver signs its requests through; choosing s3 without it stops the boot."
     },
     "autoload": {
         "psr-4": {

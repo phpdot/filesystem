@@ -17,7 +17,6 @@ namespace PHPdot\Filesystem\ManagedFiles;
 
 use DateTimeImmutable;
 use DateTimeZone;
-use PHPdot\Container\Attribute\Binds;
 use PHPdot\Container\Attribute\Singleton;
 use PHPdot\Filesystem\Contract\FileRepositoryInterface;
 use PHPdot\Filesystem\Exception\UnableToCreateDirectory;
@@ -25,7 +24,6 @@ use PHPdot\Filesystem\FilesystemConfig;
 use PHPdot\Filesystem\Visibility;
 
 #[Singleton]
-#[Binds(FileRepositoryInterface::class)]
 final class LocalFileRepository implements FileRepositoryInterface
 {
     private readonly string $directory;
