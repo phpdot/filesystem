@@ -25,6 +25,7 @@
         "league/mime-type-detection": "^1.16",
         "phpdot/console": "^0.7",
         "phpdot/contracts": "^0.7",
+        "psr/container": "^2.0",
         "psr/event-dispatcher": "^1.0",
         "psr/http-client": "^1.0",
         "psr/http-factory": "^1.0",
