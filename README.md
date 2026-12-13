@@ -65,6 +65,10 @@ The ledger the package ships keeps records as files (`local`) or nowhere (`null`
 its own tables binds `FileRepositoryInterface` itself; `Files` is scoped, so that repository may hold a pooled
 connection. An unknown driver or ledger, or s3 without its block or its client, stops the boot.
 
+`php dot filesystem:check` proves the configured backend works: it writes one small file under
+`phpdot-filesystem-check/`, reads it back, finds it in a listing and deletes it. It names the first step that fails
+with what the backend answered, and removes its file when a later step fails.
+
 ### Presigned direct uploads (S3 / R2 / MinIO)
 
 Let the client PUT straight to the bucket — PHP only mints the grant:
