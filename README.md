@@ -11,6 +11,7 @@ is built in, and the server (not the browser) picks where bytes land.
 - [Installation](#installation)
 - [Usage](#usage)
   - [Reading a range](#reading-a-range)
+  - [Reading a file's facts at once](#reading-a-files-facts-at-once)
 - [Architecture](#architecture)
 - [Testing](#testing)
 - [License](#license)
@@ -188,6 +189,26 @@ $attachment = $filesystem->readRange('mail/message.eml', offset: 14_601_579, len
 The S3 adapter sends one `Range: bytes=start-end` GET (RFC 9110 §14) and streams the `206` body; a store that answers
 `200` with the whole object is cut to the range, and a `416` reads as empty. The local and in-memory adapters seek.
 An adapter that implements no `RangeReader` is streamed from its start and skipped to the offset.
+
+### Reading a file's facts at once
+
+`facts()` answers a file's size, media type, stored fingerprint and last write together, or `null` when there is no
+such file, so a caller checking several of them (an upload finished: is it there, is it the size declared, is it the
+checksum pinned?) asks the storage once:
+
+```php
+$facts = $filesystem->facts('uploads/2026/12/a1b2c3.webp');
+
+if ($facts === null || $facts->size !== $declared || $facts->checksum !== 'sha256:' . $hex) {
+    // not there, or not the bytes that were promised
+}
+```
+
+The S3 adapter sends one `HEAD` with `x-amz-checksum-mode: ENABLED`: `404` is `null`; `Content-Length`,
+`Content-Type`, `Last-Modified` and the checksum headers fill the facts, the checksum in the same form
+`storedChecksum()` answers (`"sha256:<hex>"` when the object was written with one, else `"crc64nvme:<base64>"`). The
+local adapter reads one `stat`, the in-memory adapter what it holds; neither keeps a fingerprint, so their checksum is
+`null`, as `storedChecksum()` answers. An adapter that implements no `FactsReader` is asked each fact on its own.
 
 ## Architecture
 

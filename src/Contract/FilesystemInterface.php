@@ -13,8 +13,11 @@ declare(strict_types=1);
 namespace PHPdot\Filesystem\Contract;
 
 use DateTimeInterface;
+use PHPdot\Filesystem\Attributes\FileFacts;
 use PHPdot\Filesystem\DirectoryListing;
+use PHPdot\Filesystem\Exception\UnableToCheckExistence;
 use PHPdot\Filesystem\Exception\UnableToReadFile;
+use PHPdot\Filesystem\Exception\UnableToRetrieveMetadata;
 use PHPdot\Filesystem\Visibility;
 use Psr\Http\Message\StreamInterface;
 use Psr\Http\Message\UploadedFileInterface;
@@ -130,6 +133,19 @@ interface FilesystemInterface
      * @return null|string
      */
     public function storedChecksum(string $path): null|string;
+
+    /**
+     * A file's size, media type, stored fingerprint and last write, read together: one request on a storage that
+     * can (an S3 HEAD), each fact on its own elsewhere. Null when there is no such file.
+     *
+     * @param string $path
+     *
+     * @throws UnableToRetrieveMetadata When the storage cannot answer.
+     * @throws UnableToCheckExistence When an adapter asked fact by fact cannot say whether the file is there.
+     *
+     * @return null|FileFacts
+     */
+    public function facts(string $path): null|FileFacts;
 
     /**
      * Visibility.

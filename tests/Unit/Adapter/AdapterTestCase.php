@@ -7,6 +7,8 @@ namespace PHPdot\Filesystem\Tests\Unit\Adapter;
 use Nyholm\Psr7\Factory\Psr17Factory;
 use PHPdot\Filesystem\Config;
 use PHPdot\Filesystem\Contract\AdapterInterface;
+use PHPdot\Filesystem\Contract\ChecksumProvider;
+use PHPdot\Filesystem\Contract\FactsReader;
 use PHPdot\Filesystem\Contract\RangeReader;
 use PHPdot\Filesystem\Contract\StorageAttributes;
 use PHPdot\Filesystem\Exception\UnableToCopyFile;
@@ -47,6 +49,23 @@ abstract class AdapterTestCase extends TestCase
     protected function supportsVisibility(): bool
     {
         return true;
+    }
+
+    // ---- facts ----
+
+    public function testFactsAnswerSizeTypeAndLastWriteTogetherAndNullForNoFile(): void
+    {
+        $adapter = $this->adapter;
+        self::assertInstanceOf(FactsReader::class, $adapter);
+        $this->writeString('facts/a.txt', 'twelve bytes');
+
+        $facts = $adapter->facts('facts/a.txt');
+
+        self::assertNotNull($facts);
+        self::assertSame(['facts/a.txt', 12, 'text/plain'], [$facts->path, $facts->size, $facts->mimeType]);
+        self::assertSame($this->adapter->lastModified('facts/a.txt')->lastModified(), $facts->lastModified);
+        self::assertSame($adapter instanceof ChecksumProvider ? $adapter->storedChecksum('facts/a.txt') : null, $facts->checksum, 'the same fingerprint storedChecksum() answers');
+        self::assertNull($adapter->facts('facts/none.txt'));
     }
 
     // ---- write / read ----

@@ -15,6 +15,7 @@ use PHPdot\Filesystem\Config;
 use PHPdot\Filesystem\Exception\InvalidConfigurationValue;
 use PHPdot\Filesystem\Exception\MultipartUploadFailed;
 use PHPdot\Filesystem\Exception\S3RequestFailed;
+use PHPdot\Filesystem\Exception\UnableToRetrieveMetadata;
 use PHPUnit\Framework\Attributes\Test;
 use PHPUnit\Framework\TestCase;
 use Psr\Http\Message\ResponseInterface;
@@ -450,6 +451,44 @@ final class S3ClientTest extends TestCase
 
         self::assertSame(hash('sha256', 'the-object-bytes'), $adapter->checksum('a.txt', 'sha256'));
         self::assertSame('HEAD', $this->http->requests[0]->getMethod(), 'no GET — the object never crosses the wire');
+    }
+
+    public function testFactsAreOneHeadWithTheChecksumModeOn(): void
+    {
+        $digest = hash('sha256', 'the-object-bytes', true);
+        $this->http->responses[] = $this->response(200, '', [
+            'Content-Length' => '16',
+            'Content-Type' => 'image/webp',
+            'Last-Modified' => 'Sun, 20 Dec 2026 10:15:07 GMT',
+            'x-amz-checksum-sha256' => base64_encode($digest),
+            'x-amz-checksum-crc64nvme' => 'AcOrFCa+XCM=',
+        ]);
+        $this->http->responses[] = $this->response(200, '', ['Content-Length' => '5', 'x-amz-checksum-crc64nvme' => 'AcOrFCa+XCM=-2']);
+        $this->http->responses[] = $this->response(200, '', ['Content-Length' => '0']);
+
+        $adapter = new S3Adapter($this->client(), new S3Config(bucket: 'b', region: 'r', key: 'k', secret: 's'));
+        $facts = $adapter->facts('a.webp');
+
+        self::assertNotNull($facts);
+        self::assertSame([16, 'image/webp', 'sha256:' . bin2hex($digest), 1797761707], [$facts->size, $facts->mimeType, $facts->checksum, $facts->lastModified]);
+        self::assertCount(1, $this->http->requests, 'every fact from one request');
+        self::assertSame(['HEAD', 'ENABLED'], [$this->http->requests[0]->getMethod(), $this->http->requests[0]->getHeaderLine('x-amz-checksum-mode')]);
+
+        self::assertSame('crc64nvme:AcOrFCa+XCM=-2', $adapter->facts('parts.bin')?->checksum, 'a joined upload answers its CRC-64 when no SHA-256 is stored');
+        self::assertNull($adapter->facts('legacy.bin')?->checksum, 'an object with no fingerprint answers none');
+    }
+
+    public function testFactsOfNoObjectAreNullAndAFailureIsAFailure(): void
+    {
+        $this->http->responses[] = $this->response(404);
+        $this->http->responses[] = $this->response(500);
+
+        $adapter = new S3Adapter($this->client(), new S3Config(bucket: 'b', region: 'r', key: 'k', secret: 's'));
+
+        self::assertNull($adapter->facts('gone.txt'));
+
+        $this->expectException(UnableToRetrieveMetadata::class);
+        $adapter->facts('broken.txt');
     }
 
     public function testChecksumFallsBackToStreamingWhenNothingIsStored(): void

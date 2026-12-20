@@ -109,6 +109,20 @@ final class UnableToRetrieveMetadata extends RuntimeException implements Filesys
     }
 
     /**
+     * The facts of a file, read together, could not be read.
+     *
+     * @param string $path
+     * @param string $reason
+     * @param ?Throwable $previous
+     *
+     * @return self
+     */
+    public static function facts(string $path, string $reason = '', null|Throwable $previous = null): self
+    {
+        return self::create($path, 'facts', $reason, $previous);
+    }
+
+    /**
      * Create.
      *
      * @param string $path

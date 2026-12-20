@@ -35,6 +35,21 @@ final class FilesystemTest extends TestCase
         $fs->presignedUpload('a/b.png', new DateTimeImmutable('+5 minutes'), 'image/png');
     }
 
+    public function testFactsComeFromTheAdapterAtOnceWhenItCanAndFactByFactWhenItCannot(): void
+    {
+        $memory = $this->adapter();
+        $memory->write('a.txt', (new Psr17Factory())->createStream('hello'), new Config());
+
+        $together = (new Filesystem($memory, $this->writeContents()))->facts('/a.txt');
+        $apart = (new Filesystem(new StubAdapter($memory), $this->writeContents()))->facts('/a.txt');
+
+        self::assertNotNull($together);
+        self::assertEquals($together, $apart, 'the same facts, whichever way they are read');
+        self::assertSame('/a.txt', $together->path, 'the path as the caller named it');
+        self::assertSame([5, 'text/plain', null], [$apart?->size, $apart?->mimeType, $apart?->checksum]);
+        self::assertNull((new Filesystem(new StubAdapter($memory), $this->writeContents()))->facts('none.txt'));
+    }
+
     public function testStoredChecksumIsNullWhenTheAdapterHasNoChecksumCapability(): void
     {
         $fs = new Filesystem(new StubAdapter($this->adapter()), $this->writeContents());

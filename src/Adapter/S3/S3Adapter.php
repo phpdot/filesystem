@@ -22,9 +22,11 @@ use League\MimeTypeDetection\FinfoMimeTypeDetector;
 use League\MimeTypeDetection\MimeTypeDetector;
 use PHPdot\Filesystem\Attributes\DirectoryAttributes;
 use PHPdot\Filesystem\Attributes\FileAttributes;
+use PHPdot\Filesystem\Attributes\FileFacts;
 use PHPdot\Filesystem\Config;
 use PHPdot\Filesystem\Contract\AdapterInterface;
 use PHPdot\Filesystem\Contract\ChecksumProvider;
+use PHPdot\Filesystem\Contract\FactsReader;
 use PHPdot\Filesystem\Contract\MultipartCapable;
 use PHPdot\Filesystem\Contract\PresignedUploadGenerator;
 use PHPdot\Filesystem\Contract\PublicUrlGenerator;
@@ -41,7 +43,7 @@ use PHPdot\Filesystem\Path\PathPrefixer;
 use PHPdot\Filesystem\Upload\PresignedUpload;
 use Psr\Http\Message\StreamInterface;
 
-final class S3Adapter implements AdapterInterface, ChecksumProvider, MultipartCapable, PresignedUploadGenerator, PublicUrlGenerator, RangeReader, TemporaryUrlGenerator
+final class S3Adapter implements AdapterInterface, ChecksumProvider, FactsReader, MultipartCapable, PresignedUploadGenerator, PublicUrlGenerator, RangeReader, TemporaryUrlGenerator
 {
     private const HASH_BUFFER = 1048576;
 
@@ -288,17 +290,27 @@ final class S3Adapter implements AdapterInterface, ChecksumProvider, MultipartCa
             throw UnableToRetrieveMetadata::checksum($path, $exception->getMessage(), $exception);
         }
 
-        $sha256 = $head['checksumSha256'] ?? null;
-        if (is_string($sha256)) {
-            return 'sha256:' . $sha256;
+        return self::fingerprint($head);
+    }
+
+    /**
+     * One HEAD with the checksum mode on answers every fact: 404 is no file, anything else unreadable is a failure.
+     */
+    public function facts(string $path): null|FileFacts
+    {
+        try {
+            $head = $this->client->headObject($this->prefixer->prefixPath($path));
+        } catch (S3RequestFailed $exception) {
+            if ($exception->status() === 404) {
+                return null;
+            }
+
+            throw UnableToRetrieveMetadata::facts($path, $exception->getMessage(), $exception);
         }
 
-        $crc64 = $head['checksumCrc64'] ?? null;
-        if (is_string($crc64)) {
-            return 'crc64nvme:' . $crc64;
-        }
+        $mimeType = $head['mimeType'] ?? $this->mimeDetector->detectMimeTypeFromPath($path);
 
-        return null;
+        return new FileFacts($path, $head['size'], $mimeType, self::fingerprint($head), $head['lastModified']);
     }
 
     public function publicUrl(string $path, Config $config): string
@@ -361,6 +373,21 @@ final class S3Adapter implements AdapterInterface, ChecksumProvider, MultipartCa
     public function abortMultipart(string $path, string $uploadId): void
     {
         $this->client->abortMultipartUpload($this->prefixer->prefixPath($path), $uploadId);
+    }
+
+    /**
+     * The fingerprint a HEAD carries, prefixed with its algorithm: SHA-256 when the object was written with one,
+     * else the CRC-64/NVME every S3-compatible store keeps; null when it carries neither.
+     *
+     * @param array{checksumSha256: null|string, checksumCrc64: null|string} $head
+     */
+    private static function fingerprint(array $head): null|string
+    {
+        if ($head['checksumSha256'] !== null) {
+            return 'sha256:' . $head['checksumSha256'];
+        }
+
+        return $head['checksumCrc64'] === null ? null : 'crc64nvme:' . $head['checksumCrc64'];
     }
 
     /**

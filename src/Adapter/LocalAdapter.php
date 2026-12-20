@@ -23,9 +23,11 @@ use League\MimeTypeDetection\MimeTypeDetector;
 use PHPdot\Container\Attribute\Singleton;
 use PHPdot\Filesystem\Attributes\DirectoryAttributes;
 use PHPdot\Filesystem\Attributes\FileAttributes;
+use PHPdot\Filesystem\Attributes\FileFacts;
 use PHPdot\Filesystem\Config;
 use PHPdot\Filesystem\Contract\AdapterInterface;
 use PHPdot\Filesystem\Contract\ChecksumProvider;
+use PHPdot\Filesystem\Contract\FactsReader;
 use PHPdot\Filesystem\Contract\MultipartCapable;
 use PHPdot\Filesystem\Contract\PublicUrlGenerator;
 use PHPdot\Filesystem\Contract\RangeReader;
@@ -49,7 +51,7 @@ use RecursiveIteratorIterator;
 use SplFileInfo;
 
 #[Singleton]
-final class LocalAdapter implements AdapterInterface, ChecksumProvider, MultipartCapable, PublicUrlGenerator, RangeReader
+final class LocalAdapter implements AdapterInterface, ChecksumProvider, FactsReader, MultipartCapable, PublicUrlGenerator, RangeReader
 {
     private const WRITE_BUFFER = 1048576;
 
@@ -348,6 +350,27 @@ final class LocalAdapter implements AdapterInterface, ChecksumProvider, Multipar
     public function storedChecksum(string $path): null|string
     {
         return null;
+    }
+
+    /**
+     * From one stat of the file: a disk keeps no fingerprint, so the checksum is null, as `storedChecksum()` answers.
+     */
+    public function facts(string $path): null|FileFacts
+    {
+        $location = $this->prefixer->prefixPath($path);
+        clearstatcache(false, $location);
+
+        error_clear_last();
+        $stat = @stat($location);
+        if ($stat === false) {
+            return file_exists($location) ? throw UnableToRetrieveMetadata::facts($path, $this->lastError()) : null;
+        }
+
+        if (($stat['mode'] & 0o170000) !== 0o100000) {
+            return null;
+        }
+
+        return new FileFacts($path, $stat['size'], $this->mimeDetector->detectMimeTypeFromFile($location), null, $stat['mtime']);
     }
 
     public function publicUrl(string $path, Config $config): string

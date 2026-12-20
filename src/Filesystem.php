@@ -23,8 +23,10 @@ use DateTimeInterface;
 use DateTimeZone;
 use PHPdot\Container\Attribute\Binds;
 use PHPdot\Container\Attribute\Singleton;
+use PHPdot\Filesystem\Attributes\FileFacts;
 use PHPdot\Filesystem\Contract\AdapterInterface;
 use PHPdot\Filesystem\Contract\ChecksumProvider;
+use PHPdot\Filesystem\Contract\FactsReader;
 use PHPdot\Filesystem\Contract\FilesystemInterface;
 use PHPdot\Filesystem\Contract\PathNormalizer;
 use PHPdot\Filesystem\Contract\PresignedUploadGenerator;
@@ -217,6 +219,47 @@ final class Filesystem implements FilesystemInterface
         }
 
         return null;
+    }
+
+    /**
+     * The file's facts in one request from an adapter that reads them together; from any other, each fact asked on
+     * its own (a media type or a last write the adapter cannot tell is null, never a failure).
+     *
+     * @param string $path
+     *
+     * @return null|FileFacts
+     */
+    public function facts(string $path): null|FileFacts
+    {
+        $normalized = $this->normalizer->normalizePath($path);
+
+        if ($this->adapter instanceof FactsReader) {
+            $facts = $this->adapter->facts($normalized);
+
+            return $facts === null ? null : new FileFacts($path, $facts->size, $facts->mimeType, $facts->checksum, $facts->lastModified);
+        }
+
+        if (!$this->adapter->fileExists($normalized)) {
+            return null;
+        }
+
+        $size = $this->adapter->fileSize($normalized)->fileSize() ?? throw UnableToRetrieveMetadata::facts($path, 'The adapter returned no size.');
+
+        try {
+            $mimeType = $this->adapter->mimeType($normalized)->mimeType();
+        } catch (UnableToRetrieveMetadata) {
+            $mimeType = null;
+        }
+
+        try {
+            $lastModified = $this->adapter->lastModified($normalized)->lastModified();
+        } catch (UnableToRetrieveMetadata) {
+            $lastModified = null;
+        }
+
+        $checksum = $this->adapter instanceof ChecksumProvider ? $this->adapter->storedChecksum($normalized) : null;
+
+        return new FileFacts($path, $size, $mimeType, $checksum, $lastModified);
     }
 
     public function visibility(string $path): Visibility

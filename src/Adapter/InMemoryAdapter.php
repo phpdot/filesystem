@@ -20,9 +20,11 @@ use League\MimeTypeDetection\FinfoMimeTypeDetector;
 use League\MimeTypeDetection\MimeTypeDetector;
 use PHPdot\Filesystem\Attributes\DirectoryAttributes;
 use PHPdot\Filesystem\Attributes\FileAttributes;
+use PHPdot\Filesystem\Attributes\FileFacts;
 use PHPdot\Filesystem\Config;
 use PHPdot\Filesystem\Contract\AdapterInterface;
 use PHPdot\Filesystem\Contract\ChecksumProvider;
+use PHPdot\Filesystem\Contract\FactsReader;
 use PHPdot\Filesystem\Contract\RangeReader;
 use PHPdot\Filesystem\Exception\UnableToCopyFile;
 use PHPdot\Filesystem\Exception\UnableToMoveFile;
@@ -33,7 +35,7 @@ use PHPdot\Filesystem\Visibility;
 use Psr\Http\Message\StreamFactoryInterface;
 use Psr\Http\Message\StreamInterface;
 
-final class InMemoryAdapter implements AdapterInterface, ChecksumProvider, RangeReader
+final class InMemoryAdapter implements AdapterInterface, ChecksumProvider, FactsReader, RangeReader
 {
     /**
      * @var array<string,array{contents:string,visibility:string,lastModified:int}>
@@ -228,6 +230,20 @@ final class InMemoryAdapter implements AdapterInterface, ChecksumProvider, Range
     public function storedChecksum(string $path): null|string
     {
         return null;
+    }
+
+    /**
+     * From what it holds: memory keeps no fingerprint, so the checksum is null, as `storedChecksum()` answers.
+     */
+    public function facts(string $path): null|FileFacts
+    {
+        $file = $this->files[$path] ?? null;
+
+        if ($file === null) {
+            return null;
+        }
+
+        return new FileFacts($path, strlen($file['contents']), $this->mimeDetector->detectMimeType($path, $file['contents']), null, $file['lastModified']);
     }
 
     /**
