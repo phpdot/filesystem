@@ -16,9 +16,13 @@ use PHPdot\Filesystem\Exception\InvalidConfigurationValue;
 use PHPdot\Filesystem\Exception\MultipartUploadFailed;
 use PHPdot\Filesystem\Exception\S3RequestFailed;
 use PHPdot\Filesystem\Exception\UnableToRetrieveMetadata;
+use PHPdot\Filesystem\Write\RangeCopy;
 use PHPUnit\Framework\Attributes\Test;
 use PHPUnit\Framework\TestCase;
 use Psr\Http\Message\ResponseInterface;
+use RuntimeException;
+
+use function Swoole\Coroutine\run;
 
 final class S3ClientTest extends TestCase
 {
@@ -582,6 +586,110 @@ final class S3ClientTest extends TestCase
         self::assertSame('', (string) $this->client()->getObjectRange('a.bin', 100, 4));
         self::assertSame('', (string) $this->client()->getObjectRange('a.bin', 0, 0));
         self::assertCount(1, $this->http->requests);
+    }
+
+    #[Test]
+    public function aPartIsCopiedFromAStretchOfAnotherObjectWithoutItsBytes(): void
+    {
+        $this->http->responses[] = $this->response(200, '<CopyPartResult><ETag>"p1"</ETag></CopyPartResult>');
+
+        $part = $this->client()->uploadPartCopy('files/a.txt', 'UP1', 1, 'packs/p.bin', 10, 29);
+        $request = $this->http->requests[0];
+
+        self::assertSame(['etag' => 'p1', 'checksumCrc64' => null], $part);
+        self::assertSame('PUT', $request->getMethod());
+        self::assertSame('/phpdot-test/packs/p.bin', $request->getHeaderLine('x-amz-copy-source'));
+        self::assertSame('bytes=10-29', $request->getHeaderLine('x-amz-copy-source-range'));
+        self::assertSame('', (string) $request->getBody(), 'no byte of the file is sent');
+        self::assertStringContainsString('partNumber=1&uploadId=UP1', $request->getUri()->getQuery());
+    }
+
+    #[Test]
+    public function aPartCopyAnsweredWithAnErrorBodyThrows(): void
+    {
+        $this->http->responses[] = $this->response(200, '<Error><Code>InvalidRange</Code><Message>past the end</Message></Error>');
+
+        $this->expectException(MultipartUploadFailed::class);
+
+        $this->client()->uploadPartCopy('files/a.txt', 'UP1', 1, 'packs/p.bin', 10, 29);
+    }
+
+    #[Test]
+    public function completingAnUploadAnswersTheChecksumTheStorageReports(): void
+    {
+        $this->http->responses[] = $this->response(200, '<CompleteMultipartUploadResult><ETag>"x"</ETag><ChecksumCRC64NVME>AAAAAAAAAAA=</ChecksumCRC64NVME></CompleteMultipartUploadResult>');
+        $this->http->responses[] = $this->response(200, '<CompleteMultipartUploadResult><ETag>"y"</ETag></CompleteMultipartUploadResult>');
+
+        self::assertSame(['checksumSha256' => null, 'checksumCrc64' => 'AAAAAAAAAAA='], $this->client()->completeMultipartUpload('a', 'U', [1 => 'x']));
+        self::assertSame(['checksumSha256' => null, 'checksumCrc64' => null], $this->client()->completeMultipartUpload('b', 'U', [1 => 'y']));
+    }
+
+    #[Test]
+    public function eachStretchBecomesAnObjectOfItsOwnAndOneThatFailsCostsNoOther(): void
+    {
+        $adapter = new S3Adapter($this->client(), new S3Config(bucket: 'b', region: 'r', key: 'k', secret: 's'));
+        $opened = static fn(string $id): string => '<InitiateMultipartUploadResult><UploadId>' . $id . '</UploadId></InitiateMultipartUploadResult>';
+
+        $this->http->responses = [
+            $this->response(200, $opened('U1')),
+            $this->response(200, '<CopyPartResult><ETag>"e1"</ETag></CopyPartResult>'),
+            $this->response(200, '<CompleteMultipartUploadResult><ChecksumCRC64NVME>Y3JjMQ==AAA=</ChecksumCRC64NVME></CompleteMultipartUploadResult>'),
+            $this->response(200, $opened('U2')),
+            $this->response(500, '<Error><Code>InternalError</Code><Message>boom</Message></Error>'),
+            $this->response(204),
+            $this->response(200, $opened('U3')),
+            $this->response(200, '<CopyPartResult><ETag>"e3"</ETag></CopyPartResult>'),
+            $this->response(200, '<CompleteMultipartUploadResult></CompleteMultipartUploadResult>'),
+            $this->response(200, '', ['Content-Length' => '5', 'Content-Type' => 'text/plain', 'x-amz-checksum-crc64nvme' => 'Y3JjMw==AAA=']),
+        ];
+
+        $made = $adapter->copyRanges('pack.bin', [
+            new RangeCopy('one.txt', 0, 3, new Config([Config::MIME_TYPE => 'text/plain', Config::CHECKSUM_ALGORITHM => 'CRC64NVME'])),
+            new RangeCopy('two.txt', 3, 4),
+            new RangeCopy('three.txt', 7, 5),
+        ]);
+
+        self::assertSame(['one.txt', 'three.txt'], array_keys($made));
+        self::assertSame('crc64nvme:Y3JjMQ==AAA=', $made['one.txt']->checksum, 'the storage\'s own fingerprint, from its answer on completing');
+        self::assertSame([3, 'text/plain'], [$made['one.txt']->size, $made['one.txt']->mimeType]);
+        self::assertSame('crc64nvme:Y3JjMw==AAA=', $made['three.txt']->checksum, 'asked with a HEAD when completing reports none');
+        self::assertSame('CRC64NVME', $this->http->requests[0]->getHeaderLine('x-amz-checksum-algorithm'));
+        self::assertSame('bytes=0-2', $this->http->requests[1]->getHeaderLine('x-amz-copy-source-range'));
+        self::assertSame(['DELETE', 'uploadId=U2'], [$this->http->requests[5]->getMethod(), $this->http->requests[5]->getUri()->getQuery()], 'the failed one is let go');
+        self::assertSame('bytes=7-11', $this->http->requests[7]->getHeaderLine('x-amz-copy-source-range'));
+    }
+
+    #[Test]
+    public function underCoroutinesEveryStretchIsCutAndAnUnexpectedErrorReachesTheCaller(): void
+    {
+        if (!extension_loaded('swoole')) {
+            self::markTestSkipped('Swoole is not loaded.');
+        }
+
+        $adapter = new S3Adapter($this->client(), new S3Config(bucket: 'b', region: 'r', key: 'k', secret: 's'));
+        $opened = static fn(string $id): string => '<InitiateMultipartUploadResult><UploadId>' . $id . '</UploadId></InitiateMultipartUploadResult>';
+
+        foreach (['U1', 'U2', 'U3'] as $id) {
+            $this->http->responses[] = $this->response(200, $opened($id));
+            $this->http->responses[] = $this->response(200, '<CopyPartResult><ETag>"e"</ETag></CopyPartResult>');
+            $this->http->responses[] = $this->response(200, '<CompleteMultipartUploadResult><ChecksumCRC64NVME>Y3JjAAAAAAA=</ChecksumCRC64NVME></CompleteMultipartUploadResult>');
+        }
+
+        $made = [];
+        $thrown = null;
+
+        run(function () use ($adapter, &$made, &$thrown): void {
+            $made = $adapter->copyRanges('pack.bin', [new RangeCopy('a', 0, 1), new RangeCopy('b', 1, 1), new RangeCopy('c', 2, 1)], 2);
+
+            try {
+                $adapter->copyRanges('pack.bin', [new RangeCopy('d', 0, 1)], 2);
+            } catch (RuntimeException $error) {
+                $thrown = $error;
+            }
+        });
+
+        self::assertSame(['a', 'b', 'c'], array_keys($made));
+        self::assertNotNull($thrown, 'an error no stretch expects ends nothing but the call');
     }
 
     private static function query(string $url): string

@@ -121,6 +121,46 @@ final class Xml
     }
 
     /**
+     * Parse an UploadPartCopy response: the copied part's ETag, and the CRC-64/NVME the storage reports for it when the
+     * upload was opened with that algorithm.
+     *
+     * @param string $body The CopyPartResult XML
+     *
+     * @return array{etag: string, checksumCrc64: null|string}
+     */
+    public function parseCopyPart(string $body): array
+    {
+        $document = $this->load($body);
+
+        if ($document === null) {
+            return ['etag' => '', 'checksumCrc64' => null];
+        }
+
+        return [
+            'etag' => trim($this->firstText($document, 'ETag') ?? '', '"'),
+            'checksumCrc64' => $this->firstText($document, 'ChecksumCRC64NVME'),
+        ];
+    }
+
+    /**
+     * Parse a CompleteMultipartUpload response: the object checksums the storage reports for what it put together,
+     * when it reports any.
+     *
+     * @param string $body The CompleteMultipartUploadResult XML
+     *
+     * @return array{checksumSha256: null|string, checksumCrc64: null|string}
+     */
+    public function parseComplete(string $body): array
+    {
+        $document = $this->load($body);
+
+        return [
+            'checksumSha256' => $document === null ? null : $this->firstText($document, 'ChecksumSHA256'),
+            'checksumCrc64' => $document === null ? null : $this->firstText($document, 'ChecksumCRC64NVME'),
+        ];
+    }
+
+    /**
      * Parse a ListParts response: the parts the bucket itself holds.
      *
      * @param string $body The ListPartsResult XML

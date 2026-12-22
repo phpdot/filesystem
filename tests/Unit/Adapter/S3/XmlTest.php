@@ -136,4 +136,17 @@ final class XmlTest extends TestCase
         self::assertSame(1, substr_count($body, '<ChecksumCRC64NVME>'));
         self::assertTrue((new DOMDocument())->loadXML($body));
     }
+
+    public function testParsesACopiedPartAndTheChecksumItCarriesWhenAny(): void
+    {
+        self::assertSame(['etag' => 'p1', 'checksumCrc64' => 'Y3JjAAAAAAA='], $this->xml->parseCopyPart('<CopyPartResult><ETag>"p1"</ETag><ChecksumCRC64NVME>Y3JjAAAAAAA=</ChecksumCRC64NVME></CopyPartResult>'));
+        self::assertSame(['etag' => 'p2', 'checksumCrc64' => null], $this->xml->parseCopyPart('<CopyPartResult><ETag>p2</ETag></CopyPartResult>'));
+        self::assertSame(['etag' => '', 'checksumCrc64' => null], $this->xml->parseCopyPart('not xml'));
+    }
+
+    public function testParsesTheChecksumsACompletedUploadReports(): void
+    {
+        self::assertSame(['checksumSha256' => null, 'checksumCrc64' => 'Y3JjAAAAAAA='], $this->xml->parseComplete('<CompleteMultipartUploadResult><ETag>"x"</ETag><ChecksumCRC64NVME>Y3JjAAAAAAA=</ChecksumCRC64NVME></CompleteMultipartUploadResult>'));
+        self::assertSame(['checksumSha256' => null, 'checksumCrc64' => null], $this->xml->parseComplete(''));
+    }
 }

@@ -307,17 +307,55 @@ final class S3Client
     }
 
     /**
+     * Fill one part of a multipart upload with a stretch of an object the bucket already holds (UploadPartCopy): the
+     * storage copies the bytes `$from` to `$to` (both included) itself, and none pass through the caller. A part copied
+     * this way may be smaller than the storage's least part size when it is the upload's only part.
+     *
+     * @param non-negative-int $from
+     * @param non-negative-int $to
+     *
+     * @return array{etag: string, checksumCrc64: null|string}
+     */
+    public function uploadPartCopy(string $key, string $uploadId, int $partNumber, string $sourceKey, int $from, int $to): array
+    {
+        $source = '/' . rawurlencode($this->config->bucket) . '/' . $this->encodeKey($sourceKey);
+        $query = 'partNumber=' . $partNumber . '&uploadId=' . rawurlencode($uploadId);
+        $request = $this->requests->createRequest('PUT', $this->url($key, $query))
+            ->withHeader('x-amz-copy-source', $source)
+            ->withHeader('x-amz-copy-source-range', 'bytes=' . $from . '-' . $to);
+        $response = $this->ensureSuccess($this->send($request, self::EMPTY_PAYLOAD_HASH), 'UploadPartCopy ' . $key);
+        $body = (string) $response->getBody();
+
+        if ($this->xml->isError($body)) {
+            $error = $this->xml->parseError($body);
+
+            throw MultipartUploadFailed::withReason(sprintf('Part copy failed: %s %s', $error['code'], $error['message']));
+        }
+
+        $part = $this->xml->parseCopyPart($body);
+
+        if ($part['etag'] === '') {
+            throw MultipartUploadFailed::withReason('Missing ETag in UploadPartCopy response.');
+        }
+
+        return $part;
+    }
+
+    /**
      * Complete a multipart upload from its uploaded parts. Parts carrying
      * their checksum make S3 store a composite object checksum; ETag-only
      * parts complete exactly as before.
+     *
+     * The answer is the object checksums the storage reports for what it put together, so a caller needs no HEAD
+     * to learn them; null where it reports none.
      *
      * @param array<int,string|array{etag: string, checksumSha256?: null|string, checksumCrc64?: null|string}> $partsEtags partNumber => part
      * @param string $key
      * @param string $uploadId
      *
-     * @return void
+     * @return array{checksumSha256: null|string, checksumCrc64: null|string}
      */
-    public function completeMultipartUpload(string $key, string $uploadId, array $partsEtags): void
+    public function completeMultipartUpload(string $key, string $uploadId, array $partsEtags): array
     {
         $body = $this->xml->buildCompleteMultipartBody($partsEtags);
         $request = $this->requests->createRequest('POST', $this->url($key, 'uploadId=' . rawurlencode($uploadId)))
@@ -332,6 +370,8 @@ final class S3Client
 
             throw MultipartUploadFailed::withReason(sprintf('Complete failed: %s %s', $error['code'], $error['message']));
         }
+
+        return $this->xml->parseComplete($responseBody);
     }
 
     /**

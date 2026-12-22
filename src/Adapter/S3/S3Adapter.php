@@ -30,8 +30,10 @@ use PHPdot\Filesystem\Contract\FactsReader;
 use PHPdot\Filesystem\Contract\MultipartCapable;
 use PHPdot\Filesystem\Contract\PresignedUploadGenerator;
 use PHPdot\Filesystem\Contract\PublicUrlGenerator;
+use PHPdot\Filesystem\Contract\RangeCopier;
 use PHPdot\Filesystem\Contract\RangeReader;
 use PHPdot\Filesystem\Contract\TemporaryUrlGenerator;
+use PHPdot\Filesystem\Exception\FilesystemException;
 use PHPdot\Filesystem\Exception\S3RequestFailed;
 use PHPdot\Filesystem\Exception\UnableToCheckExistence;
 use PHPdot\Filesystem\Exception\UnableToCopyFile;
@@ -41,9 +43,13 @@ use PHPdot\Filesystem\Exception\UnableToReadFile;
 use PHPdot\Filesystem\Exception\UnableToRetrieveMetadata;
 use PHPdot\Filesystem\Path\PathPrefixer;
 use PHPdot\Filesystem\Upload\PresignedUpload;
+use PHPdot\Filesystem\Write\RangeCopy;
 use Psr\Http\Message\StreamInterface;
+use Swoole\Coroutine;
+use Swoole\Coroutine\WaitGroup;
+use Throwable;
 
-final class S3Adapter implements AdapterInterface, ChecksumProvider, FactsReader, MultipartCapable, PresignedUploadGenerator, PublicUrlGenerator, RangeReader, TemporaryUrlGenerator
+final class S3Adapter implements AdapterInterface, ChecksumProvider, FactsReader, MultipartCapable, PresignedUploadGenerator, PublicUrlGenerator, RangeCopier, RangeReader, TemporaryUrlGenerator
 {
     private const HASH_BUFFER = 1048576;
 
@@ -373,6 +379,113 @@ final class S3Adapter implements AdapterInterface, ChecksumProvider, FactsReader
     public function abortMultipart(string $path, string $uploadId): void
     {
         $this->client->abortMultipartUpload($this->prefixer->prefixPath($path), $uploadId);
+    }
+
+    public function copyRanges(string $source, array $copies, int $atOnce = 16): array
+    {
+        $queue = $copies;
+        $made = [];
+        $sourceKey = $this->prefixer->prefixPath($source);
+
+        /**
+         * One hand takes the next stretch until none is left. Under coroutines a few hands work at once, each over the
+         * transport's own connection for its coroutine, kept open from one stretch to the next.
+         */
+        $hand = function () use (&$queue, &$made, $sourceKey): void {
+            while (($copy = array_shift($queue)) !== null) {
+                $facts = $this->copyRange($sourceKey, $copy);
+
+                if ($facts !== null) {
+                    $made[$copy->destination] = $facts;
+                }
+            }
+        };
+
+        if (!extension_loaded('swoole') || Coroutine::getCid() < 0) {
+            $hand();
+
+            return $made;
+        }
+
+        $group = new WaitGroup();
+        $thrown = null;
+
+        for ($n = 0; $n < min($atOnce, count($copies)); $n++) {
+            $group->add();
+            Coroutine::create(static function () use ($hand, $group, &$thrown, &$queue): void {
+                /**
+                 * An error no stretch expects stops the other hands and reaches the caller, as it would outside
+                 * coroutines; left in its coroutine it would end the whole worker.
+                 */
+                try {
+                    $hand();
+                } catch (Throwable $error) {
+                    $thrown ??= $error;
+                    $queue = [];
+                } finally {
+                    $group->done();
+                }
+            });
+        }
+
+        $group->wait();
+
+        if ($thrown !== null) {
+            throw $thrown;
+        }
+
+        return $made;
+    }
+
+    /**
+     * One stretch made an object: an upload opened at the destination, its one part copied from the source by the
+     * storage, then completed. Its fingerprint is the one the storage reports on completing; only a storage that
+     * reports none is asked again with a HEAD. Any failure lets the upload go, so nothing half-made stays.
+     */
+    private function copyRange(string $sourceKey, RangeCopy $copy): null|FileFacts
+    {
+        $key = $this->prefixer->prefixPath($copy->destination);
+
+        try {
+            $uploadId = $this->createMultipart($copy->destination, $copy->config);
+        } catch (FilesystemException) {
+            return null;
+        }
+
+        try {
+            $part = $this->client->uploadPartCopy($key, $uploadId, 1, $sourceKey, $copy->offset, $copy->offset + $copy->length - 1);
+            $done = $this->client->completeMultipartUpload($key, $uploadId, [1 => ['etag' => $part['etag'], 'checksumCrc64' => $part['checksumCrc64']]]);
+        } catch (FilesystemException) {
+            try {
+                $this->client->abortMultipartUpload($key, $uploadId);
+            } catch (FilesystemException) {
+                /**
+                 * The storage lets an unfinished upload go by itself after its own time; nothing more to do here.
+                 */
+            }
+
+            return null;
+        }
+
+        if ($done['checksumCrc64'] !== null) {
+            return new FileFacts($copy->destination, $copy->length, $copy->config->getNullableString(Config::MIME_TYPE), 'crc64nvme:' . $done['checksumCrc64'], null);
+        }
+
+        try {
+            $facts = $this->facts($copy->destination);
+
+            if ($facts !== null && $facts->size === $copy->length) {
+                return $facts;
+            }
+
+            $this->client->deleteObject($key);
+        } catch (FilesystemException) {
+            /**
+             * An object made but not known for sure is the caller's to overwrite: it is reported as not made.
+             */
+        }
+
+        return null;
     }
 
     /**

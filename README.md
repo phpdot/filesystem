@@ -210,6 +210,30 @@ The S3 adapter sends one `HEAD` with `x-amz-checksum-mode: ENABLED`: `404` is `n
 local adapter reads one `stat`, the in-memory adapter what it holds; neither keeps a fingerprint, so their checksum is
 `null`, as `storedChecksum()` answers. An adapter that implements no `FactsReader` is asked each fact on its own.
 
+### Cutting stretches of an object into objects of their own
+
+`copyRanges()` (the `RangeCopier` capability) makes stretches of one stored object into objects of their own, the
+bytes never leaving the storage. Many small files sent as one object (a pack) are cut apart this way:
+
+```php
+use PHPdot\Filesystem\Write\RangeCopy;
+
+$made = $adapter->copyRanges('packs/7c1e.bin', [
+    new RangeCopy('files/a.txt', offset: 0, length: 20_480, config: new Config([Config::MIME_TYPE => 'text/plain', Config::CHECKSUM_ALGORITHM => 'CRC64NVME'])),
+    new RangeCopy('files/b.png', offset: 20_480, length: 51_200),
+], atOnce: 64);
+
+// $made['files/a.txt'] is the FileFacts of the object made; a stretch that failed is absent, and nothing of it stays
+```
+
+The S3 adapter opens a multipart upload at each destination, fills its one part with `UploadPartCopy`
+(`x-amz-copy-source-range: bytes=start-end`; a copied part may be smaller than the least part size when it is the only
+one) and completes it, taking the fingerprint the storage reports on completing; a storage that reports none is asked
+with a `HEAD`. A stretch that fails has its upload aborted and costs no other. Under Swoole coroutines `atOnce`
+coroutines take the stretches in turn, each keeping its connection from one to the next (the transport must give each
+coroutine its own connection, as `phpdot/http-client` does); outside coroutines they are cut one after another.
+Measured on Cloudflare R2: 250 stretches of 20 KB in about 4 s with 64 at once, under 3 s with 128.
+
 ## Architecture
 
 `Filesystem` is the operator — it drives an `AdapterInterface` (`LocalAdapter` native fopen/rename, or the
