@@ -26,7 +26,7 @@ use Symfony\Component\HttpClient\Psr18Client;
  *
  * Configure: AWS_ACCESS_KEY_ID, AWS_SECRET_ACCESS_KEY, AWS_DEFAULT_REGION,
  * PHPDOT_S3_TEST_BUCKET (and optionally PHPDOT_S3_TEST_ENDPOINT +
- * PHPDOT_S3_TEST_PATH_STYLE=1 for MinIO).
+ * PHPDOT_S3_TEST_PATH_STYLE=1 for a server without a host name per bucket).
  */
 #[Group('integration')]
 #[Group('s3')]
