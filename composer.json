@@ -23,8 +23,8 @@
         "ext-fileinfo": "*",
         "ext-hash": "*",
         "league/mime-type-detection": "^1.16",
-        "phpdot/console": "^0.8",
-        "phpdot/contracts": "^0.8",
+        "phpdot/console": "^0.9",
+        "phpdot/contracts": "^0.9",
         "psr/container": "^2.0",
         "psr/event-dispatcher": "^1.0",
         "psr/http-client": "^1.0",
@@ -36,10 +36,10 @@
     "require-dev": {
         "friendsofphp/php-cs-fixer": "^3.94",
         "nyholm/psr7": "^1.8",
-        "phpdot/config": "^0.8",
-        "phpdot/container": "^0.8",
-        "phpdot/http-client": "^0.8",
-        "phpdot/package": "^0.8",
+        "phpdot/config": "^0.9",
+        "phpdot/container": "^0.9",
+        "phpdot/http-client": "^0.9",
+        "phpdot/package": "^0.9",
         "phpstan/phpstan": "^2.0",
         "phpstan/phpstan-strict-rules": "^2.0",
         "phpunit/phpunit": "^13.0",
@@ -74,7 +74,7 @@
     },
     "extra": {
         "branch-alias": {
-            "dev-main": "0.8.x-dev"
+            "dev-main": "0.9.x-dev"
         }
     },
     "config": {
