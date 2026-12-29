@@ -24,7 +24,9 @@ is built in, and the server (not the browser) picks where bytes land.
 | `ext-fileinfo` | `*` |
 | `ext-hash` | `*` |
 | `league/mime-type-detection` | `^1.16` |
-| `phpdot/console` | `^0.7` |
+| `phpdot/console` | `^0.8` |
+| `phpdot/contracts` | `^0.8` |
+| `psr/container` | `^2.0` |
 | `psr/event-dispatcher` | `^1.0` |
 | `psr/http-client` | `^1.0` |
 | `psr/http-factory` | `^1.0` |
